@@ -1,5 +1,7 @@
 package pk.edu.comsats.csc418;
 
+import java.math.BigDecimal;
+
 public class Calculator {
 
     public int add(int a, int b) {
@@ -19,5 +21,9 @@ public class Calculator {
             throw new IllegalArgumentException("Cannot divide by zero");
         }
         return a / b;
+    }
+    
+    public BigDecimal score(BigDecimal x) {
+        return x.multiply(BigDecimal.valueOf(2)).add(BigDecimal.valueOf(4));
     }
 }
