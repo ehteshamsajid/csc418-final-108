@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
+import java.math.BigDecimal;
 
 class CalculatorTest {
 
@@ -32,5 +33,19 @@ class CalculatorTest {
     @Test
     void divideByZeroThrows() {
         assertThrows(IllegalArgumentException.class, () -> calc.divide(1, 0));
+    }
+    @Test
+    void scoreOfFive() {
+        assertEquals(new BigDecimal("14"), calc.score(new BigDecimal("5")));
+    }
+
+    @Test
+    void scoreOfZero() {
+        assertEquals(new BigDecimal("4"), calc.score(BigDecimal.ZERO));
+    }
+
+    @Test
+    void scoreOfNegative() {
+        assertEquals(new BigDecimal("-2"), calc.score(new BigDecimal("-3")));
     }
 }
