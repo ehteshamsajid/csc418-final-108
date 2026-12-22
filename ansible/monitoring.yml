@@ -1,0 +1,137 @@
+- name: Monitoring for shopcalc-108
+  hosts: localhost
+  connection: local
+  become: true
+  vars:
+    prom_version: "3.13.7"
+    node_version: "1.13.1"
+    scrape_interval: 10s
+    scrape_jobs:
+      - { name: node, targets: ["localhost:9100"] }
+      - { name: shopcalc, targets: ["localhost:8108"] }
+
+  tasks:
+    - name: Users
+      ansible.builtin.user:
+        name: "{{ item }}"
+        system: true
+        shell: /sbin/nologin
+        create_home: false
+      loop: [prometheus, node_exporter]
+
+    - name: Directories
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner }}"
+        mode: "0755"
+      loop:
+        - { path: /opt/monitoring, owner: root }
+        - { path: /etc/prometheus, owner: root }
+        - { path: /var/lib/prometheus, owner: prometheus }
+
+    - name: Download archives
+      ansible.builtin.get_url:
+        url: "https://github.com/prometheus/{{ item.repo }}/releases/download/v{{ item.ver }}/{{ item.repo }}-{{ item.ver }}.linux-amd64.tar.gz"
+        dest: "/opt/monitoring/{{ item.repo }}-{{ item.ver }}.tar.gz"
+        mode: "0644"
+      loop:
+        - { repo: prometheus, ver: "{{ prom_version }}" }
+        - { repo: node_exporter, ver: "{{ node_version }}" }
+
+    - name: Extract archives
+      ansible.builtin.unarchive:
+        src: "/opt/monitoring/{{ item.name }}.tar.gz"
+        dest: /opt/monitoring
+        remote_src: true
+        creates: "/opt/monitoring/{{ item.name }}.linux-amd64"
+      loop:
+        - { name: "prometheus-{{ prom_version }}" }
+        - { name: "node_exporter-{{ node_version }}" }
+
+    - name: Install Prometheus binaries
+      ansible.builtin.copy:
+        src: "/opt/monitoring/prometheus-{{ prom_version }}.linux-amd64/{{ item }}"
+        dest: "/usr/local/bin/{{ item }}"
+        remote_src: true
+        mode: "0755"
+      loop: [prometheus, promtool]
+      notify: Restart prometheus
+
+    - name: Install node_exporter binary
+      ansible.builtin.copy:
+        src: "/opt/monitoring/node_exporter-{{ node_version }}.linux-amd64/node_exporter"
+        dest: /usr/local/bin/node_exporter
+        remote_src: true
+        mode: "0755"
+      notify: Restart node_exporter
+
+    - name: node_exporter unit
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/node_exporter.service
+        content: |
+          [Unit]
+          Description=Node Exporter
+          After=network.target
+          [Service]
+          User=node_exporter
+          ExecStart=/usr/local/bin/node_exporter
+          Restart=on-failure
+          [Install]
+          WantedBy=multi-user.target
+      notify: Restart node_exporter
+
+    - name: Prometheus unit
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/prometheus.service
+        content: |
+          [Unit]
+          Description=Prometheus
+          After=network.target
+          [Service]
+          User=prometheus
+          ExecStart=/usr/local/bin/prometheus --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/var/lib/prometheus
+          Restart=on-failure
+          [Install]
+          WantedBy=multi-user.target
+      notify: Restart prometheus
+
+    - name: Alert rules
+      ansible.builtin.copy:
+        src: alerts.yml
+        dest: /etc/prometheus/alerts.yml
+        mode: "0644"
+        validate: /usr/local/bin/promtool check rules %s
+      notify: Restart prometheus
+
+    - name: Prometheus config
+      ansible.builtin.template:
+        src: prometheus.yml.j2
+        dest: /etc/prometheus/prometheus.yml
+        mode: "0644"
+        validate: /usr/local/bin/promtool check config %s
+      notify: Restart prometheus
+
+    - name: Apply pending restarts
+      ansible.builtin.meta: flush_handlers
+
+    - name: Services enabled and running
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+        daemon_reload: true
+      loop: [node_exporter, prometheus]
+
+  handlers:
+    - name: Restart node_exporter
+      ansible.builtin.systemd_service:
+        name: node_exporter
+        state: restarted
+        daemon_reload: true
+
+    - name: Restart prometheus
+      ansible.builtin.systemd_service:
+        name: prometheus
+        state: restarted
+        daemon_reload: true
