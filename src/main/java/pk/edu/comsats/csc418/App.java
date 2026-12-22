@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.math.BigDecimal;
 
 public class App {
 
@@ -28,8 +29,9 @@ public class App {
         server.createContext("/multiply", ex -> calc(ex, "multiply"));
         server.createContext("/divide", ex -> calc(ex, "divide"));
         server.createContext("/metrics", App::metrics);
-        // TODO (R1): add the /score endpoint with your personal formula
-
+        // (R1): added the /score endpoint with my personal formula
+        server.createContext("/score", App::score);
+        
         server.start();
         System.out.println("ShopCalc running on port 8080");
     }
@@ -50,6 +52,15 @@ public class App {
         } catch (RuntimeException e) {
             send(ex, path, 400, "Error: " + e.getMessage() + "\n");
         }
+    }
+
+    private static void score(HttpExchange ex) throws IOException {
+        String x = query(ex.getRequestURI().getRawQuery()).get("x");
+        if (x == null || !x.matches("-?\\d{1,9}(\\.\\d{1,9})?")) {
+            send(ex, "/score", 400, "Error: x must be a number\n");
+            return;
+        }
+        send(ex, "/score", 200, CALC.score(new BigDecimal(x)).toPlainString() + "\n");
     }
 
     /** Prometheus text format: one counter per endpoint. */
